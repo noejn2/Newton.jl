@@ -44,8 +44,8 @@
 # read into a system, continuation), iteration.jl (one Newton solve), diagnostics.jl (why a solve failed).
 module Newton
 export Optimizer
-using JuMP, SparseArrays, LinearAlgebra, Printf
-const MOI = JuMP.MOI
+using MathOptInterface, SparseArrays, LinearAlgebra, Printf
+const MOI = MathOptInterface
 const MOIU = MOI.Utilities
 
 include("MOI_wrapper.jl")
