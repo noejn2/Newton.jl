@@ -43,7 +43,6 @@
 # Files: MOI_wrapper.jl (the Optimizer, what JuMP calls, repeat-solve detection), solve.jl (the model
 # read into a system, continuation), iteration.jl (one Newton solve), diagnostics.jl (why a solve failed).
 module Newton
-export Optimizer
 using MathOptInterface, SparseArrays, LinearAlgebra, Printf
 const MOI = MathOptInterface
 const MOIU = MOI.Utilities
