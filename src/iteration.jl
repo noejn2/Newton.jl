@@ -20,6 +20,9 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         it == maxit && return out(MOI.ITERATION_LIMIT, @sprintf("no convergence in %d iterations, max|residual| %.1e", it, res) * why(r))
         time() - t0 > wall && return out(MOI.TIME_LIMIT, @sprintf("wall time reached, max|residual| %.1e", res) * why(r))
         K = kept.K === nothing ? (kept.K = lu(jac(x); check=false)) : lu!(kept.K, jac(x); check=false)
+        # UMFPACK first asks for 0.7 of a worst-case bound on its memory, and Julia's GC counts the request: the next
+        # factorization asks for 1.2 times what this one used (a negative value is a size, not a share of the bound).
+        K.control[SparseArrays.UMFPACK.JL_UMFPACK_ALLOC_INIT] = -1.2 * K.info[SparseArrays.LibSuiteSparse.UMFPACK_VARIABLE_PEAK + 1]
         issuccess(K) || return out(MOI.NUMERICAL_ERROR, "singular Jacobian at iteration $it" * singular(K) * why(r))
         dy = -(K \ r)
         all(isfinite, dy) || return out(MOI.NUMERICAL_ERROR, "Newton step not finite at iteration $it" * singular(K) * why(r))
