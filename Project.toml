@@ -1,5 +1,6 @@
 name = "Newton"
 uuid = "6e9d1228-f2a9-463e-9093-26baa437b5fc"
+authors = ["Noé J Nava <noejnava2@gmail.com>", "Maros Ivanic <ivanic@gmail.com>"]
 version = "0.1.0"
 
 [deps]
