@@ -14,8 +14,9 @@
 #
 # A repeat solve has the variables, the equations and the fixed and bounded variables of the last
 # one: only the values of the fixed variables and of the bounds, and the start values, are new. It
-# keeps the evaluator, the pattern of the Jacobian and the symbolic analysis of its LU. JuMP still
-# copies the model in at every solve; the copy is compared with the last one to tell a repeat solve.
+# keeps the evaluator, the pattern of the Jacobian and the symbolic analysis of its LU. JuMP writes
+# those new values into the solver's model in place. After any other change it copies the model in
+# again, and the copy is compared with the last one to tell a repeat solve.
 #
 # Continuation: the fixed values are the shock. The solution of the last solve that converged is
 # remembered through the repeat solves. When the fixed values have moved since,

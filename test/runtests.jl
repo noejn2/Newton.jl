@@ -13,14 +13,18 @@ using Newton, JuMP, Test
     v = value(x)
     @test isapprox(v, (sqrt(13) - 1) / 2; atol=1e-8) && isapprox(value(y), v; atol=1e-8)
     k = unsafe_backend(m).kept                   # what the solve built from the equations
+    mo = unsafe_backend(m).model                 # the solver's copy of the model
     fix(p, 6.0)                                  # a new parameter, from the last solution: x = y = 2
+    @test MOI.get(unsafe_backend(m), MOI.ResultCount()) == 0 && MOI.get(unsafe_backend(m), MOI.TerminationStatus()) == MOI.OPTIMIZE_NOT_CALLED
     set_start_value.([x, y], v)
     optimize!(m)
     @test isapprox(value(x), 2; atol=1e-8) && barrier_iterations(m) > 0 && solve_time(m) >= 0
     @test unsafe_backend(m).kept === k           # a repeat solve: reused
+    @test unsafe_backend(m).model === mo         # and not copied in again: the new values were written in place
     set_normalized_coefficient(c, y, 2.0)        # an equation changes, its sparsity does not: x² + 2x = 6, nothing reused
     optimize!(m)
     @test isapprox(value(x), sqrt(7) - 1; atol=1e-8) && unsafe_backend(m).kept !== k
+    @test unsafe_backend(m).model !== mo         # copied in again
     unfix(p); fix(y, 1.5)                        # another closure, same equations: x = y, p = x² + 2y, nothing reused
     optimize!(m)
     @test isapprox(value(p), 5.25; atol=1e-8)

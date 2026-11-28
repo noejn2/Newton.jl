@@ -15,7 +15,7 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     raw::String
     iterations::Int
     seconds::Float64
-    # What a repeat solve reuses. It outlives MOI.empty!, which JuMP calls at every change to the model.
+    # What a repeat solve reuses. It outlives MOI.empty!, which JuMP calls at every change to the model that is not written in place.
     last::Union{Nothing,MOIU.UniversalFallback{MOIU.Model{Float64}}}   # the model of the last solve (see copy_to)
     kept::Union{Nothing,Kept}
     solved::Vector{Float64}                 # the point of the last solve that converged (empty: none): where continuation starts
@@ -23,7 +23,7 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
         Dict{MOI.VariableIndex,Float64}(), MOI.OPTIMIZE_NOT_CALLED, "", 0, 0.0, nothing, nothing, Float64[])
 end
 
-# --- what JuMP needs from a solver: the model is copied in whole before every solve ---
+# --- what JuMP needs from a solver: the model is copied in whole; after that only new values are written in place ---
 const Bound = Union{MOI.EqualTo{Float64},MOI.GreaterThan{Float64},MOI.LessThan{Float64},MOI.Interval{Float64}}
 const Equation = Union{MOI.ScalarAffineFunction{Float64},MOI.ScalarQuadraticFunction{Float64},MOI.ScalarNonlinearFunction}
 MOI.get(::Optimizer, ::MOI.SolverName) = "Newton"
@@ -80,6 +80,12 @@ MOI.supports_constraint(::Optimizer, ::Type{<:Equation}, ::Type{MOI.EqualTo{Floa
 MOI.supports(::Optimizer, ::Union{MOI.ObjectiveSense,MOI.Silent,MOI.RawOptimizerAttribute}) = true
 MOI.supports(::Optimizer, ::MOI.VariablePrimalStart, ::Type{MOI.VariableIndex}) = true
 MOI.set(o::Optimizer, a::MOI.RawOptimizerAttribute, v) = (o.options[a.name] = v; nothing)
+# A new value of a fixed variable or of a bound, or a new start value, is written into the model in place: JuMP then keeps
+# the optimizer attached and does not copy the model in again. Any other change is not allowed, and JuMP falls back on copy_to.
+# As after MOI.empty!, there is no result until the next solve.
+unsolved!(o::Optimizer) = (isempty(o.x) || empty!(o.x); o.status = MOI.OPTIMIZE_NOT_CALLED; nothing)
+MOI.set(o::Optimizer, a::MOI.ConstraintSet, c::MOI.ConstraintIndex{MOI.VariableIndex,S}, s::S) where {S<:Bound} = (MOI.set(o.model, a, c, s); unsolved!(o))
+MOI.set(o::Optimizer, a::MOI.VariablePrimalStart, v::MOI.VariableIndex, x::Union{Nothing,Real}) = (MOI.set(o.model, a, v, x); unsolved!(o))
 MOI.get(o::Optimizer, a::MOI.RawOptimizerAttribute) = o.options[a.name]
 MOI.set(o::Optimizer, ::MOI.Silent, v) = (o.options["silent"] = v; nothing)
 MOI.get(o::Optimizer, ::MOI.Silent) = get(o.options, "silent", false)
