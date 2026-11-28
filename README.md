@@ -167,3 +167,12 @@ not pass on the names given after the first `optimize!`: call
 ```
 julia --project -e 'using Pkg; Pkg.test()'
 ```
+
+## Maintainers
+
+Noé J Nava and Maros Ivanic. Report bugs and ask questions in the
+[issues](https://github.com/noejn2/Newton.jl/issues).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
