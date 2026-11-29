@@ -1,8 +1,8 @@
 # Newton solver for square JuMP models (as many equations as free variables, no objective, no
 # inequalities): a drop-in for Ipopt, Model(Newton.Optimizer) or set_optimizer(model, Newton.Optimizer).
 #
-# Residuals and the sparse Jacobian come from MOI's automatic differentiation; an iteration is
-# one sparse LU of the Jacobian. Ipopt solves the same system through a KKT matrix that carries
+# Residuals and the sparse Jacobian come from MOI's automatic differentiation. The solver starts with
+# sparse LU, then uses it as a GMRES preconditioner for up to two iterations. Ipopt solves the same system through a KKT matrix that carries
 # the Hessian of the Lagrangian (6.3M nonzeros on the sector model: 90 s per iteration).
 #
 # A step of length α is kept when the next Newton correction, computed with the same
@@ -18,6 +18,7 @@
 module Newton
 export Optimizer
 using JuMP, SparseArrays, LinearAlgebra, Printf
+using IterativeSolvers: gmres
 const MOI = JuMP.MOI
 const MOIU = MOI.Utilities
 
@@ -114,14 +115,19 @@ function solve!(o::Optimizer, t0)
         g .- rhs
     end
     jac(z) = (MOI.eval_constraint_jacobian(ev, jv, z); sparse(ji, jj, jv, N, n)[:, U])
-    say(o, @sprintf("  Newton: %d equations, %d Jacobian nonzeros, set up in %.1f s", N, length(js), time() - t0))
+    say(o, @sprintf("  Newton: %d equations, %d Jacobian nonzeros, set up in %.1f s (iter lim=%d)", N, length(js), time() - t0, get(o.options, "max_iter", 60)))
 
     y, ylo, yhi = x[U], lo[U], hi[U]
     name(j) = MOI.get(m, MOI.VariableName(), vars[U[j]])
-    maxit, wall = min(get(o.options, "max_iter", 60), 60), get(o.options, "max_wall_time", Inf)
+    maxit, wall = get(o.options, "max_iter", 60), get(o.options, "max_wall_time", Inf)
     it, res = 0, NaN
+    previous_lu = nothing
+    gmres_steps = 0
+    retry_with_lu = false
+    iteration_start = time_ns()
     out(status, raw) = (x[U] .= y; merge!(o.x, Dict(zip(vars, x))); (status, raw, it))
     while true
+        retry_with_lu || (iteration_start = time_ns())
         x[U] .= y
         r = resid(x)
         res = maximum(abs, r)
@@ -129,27 +135,56 @@ function solve!(o::Optimizer, t0)
         res < 1e-7 && break
         it == maxit && return out(MOI.ITERATION_LIMIT, @sprintf("no convergence in %d iterations, max|residual| %.1e", it, res))
         time() - t0 > wall && return out(MOI.TIME_LIMIT, @sprintf("wall time reached, max|residual| %.1e", res))
-        K = lu(jac(x); check=false)
-        issuccess(K) || return out(MOI.NUMERICAL_ERROR, "singular Jacobian at iteration $it")
-        dy = -(K \ r)
+        J = jac(x)
+        K = previous_lu
+        attempted_gmres = K !== nothing && gmres_steps < 5
+        used_gmres = false
+        if attempted_gmres && !retry_with_lu
+            z = gmres(J, r; Pl=K, reltol=1e-10, maxiter=250)
+            used_gmres = all(isfinite, z)
+        end
+        if used_gmres
+            dy = -z
+        else
+            K = lu(J; check=false)
+            issuccess(K) || return out(MOI.NUMERICAL_ERROR, "singular Jacobian at iteration $it")
+            dy = -(K \ r)
+        end
         all(isfinite, dy) || return out(MOI.NUMERICAL_ERROR, "Newton step not finite at iteration $it")
         sc = max.(abs.(y), 1.0)
         nd = norm(dy ./ sc)
         nd < 1e-10 && res < 1e-5 && break         # the residual is at its floating-point floor
+        # Compare both residuals using the same LU-based correction norm.
+        reference = used_gmres ? norm((K \ r) ./ sc) : nd
         α, held = 1.0, 0
         for j in eachindex(y)
             isfinite(ylo[j]) && y[j] - ylo[j] > 1e-6 && y[j] + α * dy[j] < ylo[j] + 0.1 * (y[j] - ylo[j]) &&
                 ((α, held) = (0.9 * (y[j] - ylo[j]) / -dy[j], j))
         end
+        accepted = false
         while true
             x[U] .= y .+ α .* dy
             rt = resid(x)
-            all(isfinite, rt) && norm((K \ rt) ./ sc) <= (1 - α / 4) * nd && break
+            if all(isfinite, rt) && norm((K \ rt) ./ sc) <= (1 - α / 4) * reference
+                accepted = true
+                break
+            end
             α /= 2
-            α < 1e-8 && return out(MOI.SLOW_PROGRESS, @sprintf("no acceptable step at iteration %d, max|residual| %.1e", it, res))
+            α < 1e-8 && break
         end
-        say(o, @sprintf("    iteration %2d  max|residual| %.2e  step %.2e  α %.3g%s", it, res, nd, α, held > 0 ? "  held by $(name(held))" : ""))
+        if !accepted && used_gmres
+            retry_with_lu = true
+            continue
+        end
+        accepted || return out(MOI.SLOW_PROGRESS, @sprintf("no acceptable step at iteration %d, max|residual| %.1e", it, res))
+        retry_with_lu = false
+        previous_lu = K
+        gmres_steps = used_gmres ? gmres_steps + 1 : 0
+        method = used_gmres ? "GMRES" : attempted_gmres ? "LU fallback" : "LU"
         y .+= α .* dy
+        iteration_seconds = (time_ns() - iteration_start) / 1e9
+        say(o, @sprintf("    iteration %2d  max|residual| %.2e  step %.2e  α %.3g%s  time %.3g s  %s",
+            it, res, nd, α, held > 0 ? "  held by $(name(held))" : "", iteration_seconds, method))
         it += 1
     end
     bad = findall(j -> y[j] < ylo[j] - 1e-6 || y[j] > yhi[j] + 1e-6, eachindex(y))
