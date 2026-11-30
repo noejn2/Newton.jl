@@ -44,7 +44,7 @@
 module Newton
 
 using MathOptInterface, SparseArrays, LinearAlgebra, Printf
-using IterativeSolvers: gmres
+using IterativeSolvers: gmres, niters
 const MOI = MathOptInterface
 const MOIU = MOI.Utilities
 

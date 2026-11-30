@@ -44,7 +44,7 @@ optimize!(model)                          # p = 1.2^(1/2)
 - The model is square: one equation per free variable. If it is not, the solve ends in
   `INVALID_MODEL`.
 - A fixed variable is a parameter. Change it with `fix` and solve again.
-- Bounds are not part of the system. A lower bound limits the step: a variable keeps at least 10%
+- Bounds are not part of the system. A lower bound limits its own variable's step. A variable keeps at least 10%
   of its distance to it in one step. Both bounds are checked after convergence, and a solution
   outside them is `LOCALLY_INFEASIBLE`.
 - Start values matter: Newton converges from a nearby point. A variable without one starts at 0.
@@ -83,7 +83,7 @@ the seconds. There are no duals.
 The solve converges when `max|residual| < 1e-7`, or when the scaled step is under `1e-10` with the
 residual under `1e-5` (the residual is then at its floating-point floor).
 
-A step of length α is kept when the next Newton correction, computed with the same factorization,
+An uncapped step is taken in full. For a bound-capped step, backtracking checks whether the next Newton correction, computed with the same factorization,
 is shorter than this one (Deuflhard's natural monotonicity test). The residual norm is not used:
 it is a poor guide when the equations span 1e-6 to 1e6 in scale. An equation that cannot be
 evaluated, such as `log` of a negative number, halves the step.

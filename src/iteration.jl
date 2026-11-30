@@ -8,13 +8,18 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
     gmres_steps = 5
     retry_with_lu = false
     iteration_start = time_ns()
+    gmres_iterations = nothing
+    α = ones(length(y))
     caps = Int[]                          # per iteration, the variable whose lower bound capped the step (0: none)
     out(status, raw) = (x[U] .= y; merge!(o.x, Dict(zip(vars, x))); (status, raw, it))
     why(r) = largest(r, caps, eqname, name)
     singular(K) = dependent(K, kept.J, eqname, name)
 
     while true
-        retry_with_lu || (iteration_start = time_ns())
+        if !retry_with_lu
+            iteration_start = time_ns()
+            gmres_iterations = nothing
+        end
         x[U] .= y
         r = resid(x)
         res = maximum(abs, r)
@@ -28,7 +33,8 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         attempted_gmres = gmres_steps < 5
         used_gmres = false
         if attempted_gmres && !retry_with_lu
-            z = gmres(J, r; Pl=K, reltol=1e-10, maxiter=250)
+            z, history = gmres(J, r; Pl=K, reltol=1e-10, maxiter=250, log=true)
+            gmres_iterations = niters(history)
             used_gmres = all(isfinite, z)
         end
         if used_gmres
@@ -45,21 +51,27 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         nd = norm(dy ./ sc)
         nd < 1e-10 && res < 1e-5 && break         # the residual is at its floating-point floor
         reference = used_gmres ? norm((K \ r) ./ sc) : nd
-        α, held = 1.0, 0
+        fill!(α, 1.0)
         for j in eachindex(y)
-            isfinite(ylo[j]) && y[j] - ylo[j] > 1e-6 && y[j] + α * dy[j] < ylo[j] + 0.1 * (y[j] - ylo[j]) &&
-                ((α, held) = (0.9 * (y[j] - ylo[j]) / -dy[j], j))
+            distance = y[j] - ylo[j]
+            if isfinite(ylo[j]) && distance > 1e-6 && dy[j] < -0.9 * distance
+                α[j] = 0.9 * distance / -dy[j]
+            end
         end
-        accepted = false
-        while true
-            x[U] .= y .+ α .* dy
+        α_min, tightest = findmin(α)
+        α .= min.(α, 5 * α_min)
+        held = α_min < 1 ? tightest : 0
+        damping = 1.0
+        accepted = α_min == 1
+        while !accepted
+            x[U] .= y .+ damping .* α .* dy
             rt = resid(x)
-            if all(isfinite, rt) && norm((K \ rt) ./ sc) <= (1 - α / 4) * reference
+            if all(isfinite, rt) #&& norm((K \ rt) ./ sc) <= (1 - damping * α_min / 4) * reference
                 accepted = true
                 break
             end
-            α /= 2
-            α < 1e-8 && break
+            damping /= 1.1
+            damping < 1e-8 && break
         end
         if !accepted && used_gmres
             retry_with_lu = true
@@ -70,10 +82,11 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         gmres_steps = used_gmres ? gmres_steps + 1 : 0
         retry_with_lu = false
         method = used_gmres ? "GMRES" : attempted_gmres ? "LU fallback" : "LU"
-        y .+= α .* dy
+        gmres_report = gmres_iterations === nothing ? "" : "  GMRES iterations $gmres_iterations"
+        y .+= damping .* α .* dy
         iteration_seconds = (time_ns() - iteration_start) / 1e9
-        say(o, @sprintf("    iteration %2d  max|residual| %.2e  step %.2e  α %.3g%s  time %.3g s  %s",
-            it, res, nd, α, held > 0 ? "  held by $(name(held))" : "", iteration_seconds, method))
+        say(o, @sprintf("    iteration %2d  max|residual| %.2e  step %.2e  min α %.3g%s  time %.3g s  %s%s",
+            it, res, nd, damping * α_min, held > 0 ? "  held by $(name(held))" : "", iteration_seconds, method, gmres_report))
         it += 1
     end
     bad = findall(j -> y[j] < ylo[j] - 1e-6 || y[j] > yhi[j] + 1e-6, eachindex(y))

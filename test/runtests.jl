@@ -120,6 +120,32 @@ using Newton, JuMP, Test
     set_attribute(m, "max_iter", 3)              # stopped while the lower bound of capital holds the steps
     optimize!(m)
     s = raw_status(m)
-    @test termination_status(m) == MOI.ITERATION_LIMIT && occursin(r"largest residuals: lfix = -\S+, kfix = \S+, sfix = ", s)
+    @test termination_status(m) == MOI.ITERATION_LIMIT && occursin(r"largest residuals: kfix = \S+, sfix = \S+, lfix = 0\.0e\+00", s)
     @test occursin("lower bound of capital for 3 consecutive iterations", s)
+end
+
+@testset "Independent bound step sizes" begin
+    model = Model(Newton.Optimizer)
+    set_attribute(model, "max_iter", 1)
+    @variable(model, x >= 2, start = 4)
+    @variable(model, y, start = 0)
+    @constraint(model, x == 1)
+    @constraint(model, y == 7)
+    optimize!(model)
+    @test termination_status(model) == MOI.ITERATION_LIMIT
+    @test value(x) ≈ 2.2
+    @test value(y) ≈ 7.0
+end
+
+@testset "Step size ratio cap" begin
+    model = Model(Newton.Optimizer)
+    set_attribute(model, "max_iter", 1)
+    @variable(model, x >= 2, start = 4)
+    @variable(model, y, start = 0)
+    @constraint(model, x == -16)
+    @constraint(model, y == 10)
+    optimize!(model)
+    @test termination_status(model) == MOI.ITERATION_LIMIT
+    @test value(x) ≈ 2.2
+    @test value(y) ≈ 4.5
 end
