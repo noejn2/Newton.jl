@@ -1,7 +1,7 @@
-using Newton, JuMP, Test
+using NewtonJuMP, JuMP, Test
 
-@testset "Newton" begin
-    m = Model(Newton.Optimizer)
+@testset "NewtonJuMP" begin
+    m = Model(NewtonJuMP.Optimizer)
     @variable(m, x >= 0, start = 1)
     @variable(m, y, start = 2)
     @variable(m, p)
@@ -29,14 +29,14 @@ using Newton, JuMP, Test
     optimize!(m)
     @test isapprox(value(p), 5.25; atol=1e-8)
     f(a, b) = (MOI.ScalarNonlinearFunction(:log, Any[MOI.ScalarNonlinearFunction(:+, Any[index(x), a])]), MOI.EqualTo(b))
-    @test Newton.same(f(1.0, 0.0), f(1.0, 0.0)) && !Newton.same(f(1.0, 0.0), f(2.0, 0.0)) && !Newton.same(f(1.0, 0.0), f(1.0, 1.0))
+    @test NewtonJuMP.same(f(1.0, 0.0), f(1.0, 0.0)) && !NewtonJuMP.same(f(1.0, 0.0), f(2.0, 0.0)) && !NewtonJuMP.same(f(1.0, 0.0), f(1.0, 1.0))
     @constraint(m, x + y == 1)                   # three equations, two unknowns
     optimize!(m)
     @test termination_status(m) == MOI.INVALID_MODEL
 
     # Continuation. Two sectors with CES technology, labour that moves between them and equal
     # budget shares: X = A, L = 1, q = A[2] / A[1]. Productivity of sector 1 goes from 1 to 50.
-    s = Model(Newton.Optimizer)
+    s = Model(NewtonJuMP.Optimizer)
     ρ = (0.7 - 1) / 0.7
     @variable(s, X[1:2] >= 0, start = 1)
     @variable(s, L[1:2] >= 0, start = 1)
@@ -75,7 +75,7 @@ using Newton, JuMP, Test
 
     # a solve that fails names equations and variables in raw_status
     names(s, what) = (d = match(Regex(what * " ([^;]*)"), s); d === nothing ? String[] : sort(split(d[1], ", ")))
-    m = Model(Newton.Optimizer)
+    m = Model(NewtonJuMP.Optimizer)
     @variable(m, price, start = 1)
     @variable(m, quantity, start = 2)
     @constraint(m, supply, price + quantity == 1)
@@ -86,7 +86,7 @@ using Newton, JuMP, Test
     @test names(s, "dependent equations") == ["again", "supply"] && names(s, "undetermined variables") == ["price", "quantity"]
     @test names(s, "largest residuals:") == ["again = 2.0e+00", "supply = 2.0e+00"]
 
-    m = Model(Newton.Optimizer)                         # two equations in price alone, idle in none: structural rank 1 of 2
+    m = Model(NewtonJuMP.Optimizer)                         # two equations in price alone, idle in none: structural rank 1 of 2
     @variable(m, price, start = 1)
     @variable(m, idle, start = 1)
     @constraint(m, supply, price == 2)
@@ -96,7 +96,7 @@ using Newton, JuMP, Test
     @test occursin("structural rank 1 of 2", s) && names(s, "unmatched variables") == ["idle"] && names(s, "unmatched equations") ⊆ ["alone", "supply"]
     @test names(s, "dependent equations") == ["alone", "supply"] && names(s, "undetermined variables") == ["idle"]
 
-    m = Model(Newton.Optimizer)                         # hours = wage + rent with another right-hand side: the pivot is zero or tiny
+    m = Model(NewtonJuMP.Optimizer)                         # hours = wage + rent with another right-hand side: the pivot is zero or tiny
     @variable(m, v[1:5], start = 1)
     @constraint(m, wage, 2v[1] + v[2] + 3v[5] == 1)
     @constraint(m, land, v[1] + 4v[2] + v[3] == 2)
@@ -106,7 +106,7 @@ using Newton, JuMP, Test
     optimize!(m)
     @test termination_status(m) != MOI.LOCALLY_SOLVED && names(raw_status(m), "dependent equations") == ["hours", "rent", "wage"]
 
-    m = Model(Newton.Optimizer)                         # capital ends below its lower bound and labor above its upper bound
+    m = Model(NewtonJuMP.Optimizer)                         # capital ends below its lower bound and labor above its upper bound
     @variable(m, capital >= 2, start = 3)
     @variable(m, labor <= 5, start = 0)
     @variable(m, 0 <= share <= 1, start = 0.5)
