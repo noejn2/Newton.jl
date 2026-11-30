@@ -37,7 +37,9 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
     eqname(i) = (s = MOI.get(m, MOI.ConstraintName(), kept.eqs[i]); isempty(s) ? "equation $i" : s)
     maxit, wall = get(o.options, "max_iter", 60), get(o.options, "max_wall_time", Inf)
     it, res = 0, NaN
-    gmres_steps = 5
+    gmres_reuse_limit = 5
+    gmres_iteration_limit = 250
+    gmres_steps = gmres_reuse_limit
     preconditioner = nothing
     pending_update = nothing
     retry_with_lu = false
@@ -64,7 +66,7 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         time() - t0 > wall && return out(MOI.TIME_LIMIT, @sprintf("wall time reached, max|residual| %.1e", res) * why(r))
         J = jac(x)
         K = kept.K
-        attempted_gmres = gmres_steps < 5
+        attempted_gmres = gmres_steps < gmres_reuse_limit
         used_gmres = false
         if attempted_gmres && !retry_with_lu
             if pending_update !== nothing
@@ -72,7 +74,7 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
                 update_broyden!(preconditioner, y - previous_y, r - previous_residual)
                 pending_update = nothing
             end
-            z, history = gmres(J, r; Pl=preconditioner, reltol=1e-10, maxiter=250, log=true)
+            z, history = gmres(J, r; Pl=preconditioner, reltol=1e-10, maxiter=gmres_iteration_limit, log=true)
             gmres_iterations = niters(history)
             used_gmres = all(isfinite, z)
         end
@@ -121,11 +123,14 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         push!(caps, held)
         accepted || return out(MOI.SLOW_PROGRESS, @sprintf("no acceptable step at iteration %d, max|residual| %.1e", it, res) * singular(K) * why(r))
         gmres_steps = used_gmres ? gmres_steps + 1 : 0
+        if used_gmres && gmres_iterations >= gmres_iteration_limit
+            gmres_steps = gmres_reuse_limit
+        end
         retry_with_lu = false
         method = used_gmres ? "GMRES" : attempted_gmres ? "LU fallback" : "LU"
         gmres_report = gmres_iterations === nothing ? "" : "  GMRES iterations $gmres_iterations"
         # Use the next iteration's residual evaluation to complete the secant pair.
-        pending_update = used_gmres ? (copy(y), r) : nothing
+        pending_update = used_gmres && gmres_steps < gmres_reuse_limit ? (copy(y), r) : nothing
         y .+= damping .* α .* dy
         iteration_seconds = (time_ns() - iteration_start) / 1e9
         say(o, @sprintf("    iteration %2d  max|residual| %.2e  step %.2e  min α %.3g%s  time %.3g s  %s%s",
