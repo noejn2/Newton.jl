@@ -1,3 +1,35 @@
+struct BroydenPreconditioner{F}
+    factor::F
+    updates::Vector{Tuple{Vector{Float64},Vector{Float64}}}
+end
+
+BroydenPreconditioner(factor) = BroydenPreconditioner(factor, Tuple{Vector{Float64},Vector{Float64}}[])
+
+function LinearAlgebra.ldiv!(P::BroydenPreconditioner, b::AbstractVector)
+    weights = [dot(v, b) for (_, v) in P.updates]
+    ldiv!(P.factor, b)
+    for (weight, (u, _)) in zip(weights, P.updates)
+        axpy!(weight, u, b)
+    end
+    return b
+end
+
+function update_broyden!(P, step, residual_change)
+    image = ldiv!(P, copy(residual_change))
+    denominator = dot(step, image)
+    scale = norm(step) * norm(image)
+    isfinite(denominator) && abs(denominator) > sqrt(eps(Float64)) * scale || return
+    # H_new = H + (step - H * residual_change) * (step' * H) / denominator.
+    right = adjoint(P.factor) \ step
+    for (u, v) in P.updates
+        axpy!(dot(u, step), v, right)
+    end
+    left = (step .- image) ./ denominator
+    all(isfinite, left) && all(isfinite, right) || return
+    push!(P.updates, (left, right))
+    return
+end
+
 function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solve from x, which is left at the last iterate
     m = o.model
     y, ylo, yhi = x[U], lo[U], hi[U]
@@ -6,6 +38,8 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
     maxit, wall = get(o.options, "max_iter", 60), get(o.options, "max_wall_time", Inf)
     it, res = 0, NaN
     gmres_steps = 5
+    preconditioner = nothing
+    pending_update = nothing
     retry_with_lu = false
     iteration_start = time_ns()
     gmres_iterations = nothing
@@ -33,7 +67,12 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         attempted_gmres = gmres_steps < 5
         used_gmres = false
         if attempted_gmres && !retry_with_lu
-            z, history = gmres(J, r; Pl=K, reltol=1e-10, maxiter=250, log=true)
+            if pending_update !== nothing
+                previous_y, previous_residual = pending_update
+                update_broyden!(preconditioner, y - previous_y, r - previous_residual)
+                pending_update = nothing
+            end
+            z, history = gmres(J, r; Pl=preconditioner, reltol=1e-10, maxiter=250, log=true)
             gmres_iterations = niters(history)
             used_gmres = all(isfinite, z)
         end
@@ -45,6 +84,8 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
             # Size UMFPACK's next initial allocation from the last factorization.
             K.control[SparseArrays.UMFPACK.JL_UMFPACK_ALLOC_INIT] = -1.2 * K.info[SparseArrays.LibSuiteSparse.UMFPACK_VARIABLE_PEAK + 1]
             dy = -(K \ r)
+            preconditioner = BroydenPreconditioner(K)
+            pending_update = nothing
         end
         all(isfinite, dy) || return out(MOI.NUMERICAL_ERROR, "Newton step not finite at iteration $it" * singular(K) * why(r))
         sc = max.(abs.(y), 1.0)
@@ -83,6 +124,8 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
         retry_with_lu = false
         method = used_gmres ? "GMRES" : attempted_gmres ? "LU fallback" : "LU"
         gmres_report = gmres_iterations === nothing ? "" : "  GMRES iterations $gmres_iterations"
+        # Use the next iteration's residual evaluation to complete the secant pair.
+        pending_update = used_gmres ? (copy(y), r) : nothing
         y .+= damping .* α .* dy
         iteration_seconds = (time_ns() - iteration_start) / 1e9
         say(o, @sprintf("    iteration %2d  max|residual| %.2e  step %.2e  min α %.3g%s  time %.3g s  %s%s",

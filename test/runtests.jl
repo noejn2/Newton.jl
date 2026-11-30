@@ -149,3 +149,18 @@ end
     @test value(x) ≈ 2.2
     @test value(y) ≈ 4.5
 end
+
+@testset "Broyden preconditioner" begin
+    J = [4.0 1.0; 2.0 3.0]
+    P = Newton.BroydenPreconditioner(Newton.lu(Newton.sparse(J)))
+    H = inv(J)
+    for (step, change) in (([1.0, 2.0], [2.0, 3.0]), ([2.0, -1.0], [3.0, 1.0]))
+        image = H * change
+        H += (step - image) * (step' * H) / (step' * image)
+        Newton.update_broyden!(P, step, change)
+        @test Newton.ldiv!(P, copy(change)) ≈ step
+        @test Newton.ldiv!(P, [1.0, 1.0]) ≈ H * [1.0, 1.0]
+    end
+    Newton.update_broyden!(P, [0.0, 0.0], [1.0, 1.0])
+    @test length(P.updates) == 2
+end
