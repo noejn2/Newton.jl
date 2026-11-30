@@ -96,8 +96,8 @@ solve, the solver keeps the derivative evaluator, the Jacobian pattern and the s
 of the LU, so the next solve starts without set-up. Any other change to the model sets them up
 again.
 
-Within a solve, each sparse LU factorization preconditions up to five accepted GMRES steps.
-GMRES uses a relative tolerance of 1e-10 and a limit of 250 inner iterations. The solver
+Within a solve, GMRES reuses the LU-based preconditioner across accepted steps.
+GMRES uses a relative tolerance of 1e-10 and a limit of 250 inner iterations. Reaching that limit triggers fresh LU on the next Newton step. The solver
 refactors with cached symbolic analysis when GMRES returns a non-finite direction or its
 step fails the line search. The iteration log reports elapsed time and the method used.
 

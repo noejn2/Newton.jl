@@ -2,7 +2,7 @@
 # inequalities): a drop-in for Ipopt, Model(Newton.Optimizer) or set_optimizer(model, Newton.Optimizer).
 #
 # Residuals and the sparse Jacobian come from MOI's automatic differentiation.
-# Sparse LU preconditions up to five subsequent GMRES steps.
+# Sparse LU preconditions subsequent GMRES steps until a refresh is needed.
 #
 # A step of length α is kept when the next Newton correction, computed with the same
 # factorization, is shorter than this one (Deuflhard's natural monotonicity test; the residual
