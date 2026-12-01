@@ -73,8 +73,13 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
                 update_broyden!(preconditioner, y - previous_y, r - previous_residual)
                 pending_update = nothing
             end
-            z, history = gmres(J, r; Pl=preconditioner, reltol=1e-10, maxiter=gmres_iteration_limit, log=true)
-            gmres_iterations = niters(history)
+            z, history = try
+                gmres(J, r; Pl=preconditioner, reltol=1e-10, maxiter=gmres_iteration_limit, log=true)
+            catch e                       # a singular Jacobian: take this step with LU, which reports it
+                e isa SingularException || rethrow()
+                fill(NaN, length(r)), nothing
+            end
+            gmres_iterations = history === nothing ? nothing : niters(history)
             used_gmres = all(isfinite, z)
         end
         if used_gmres

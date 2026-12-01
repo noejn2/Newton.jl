@@ -164,3 +164,11 @@ end
     NewtonJuMP.update_broyden!(P, [0.0, 0.0], [1.0, 1.0])
     @test length(P.updates) == 2
 end
+
+@testset "Singular Jacobian under GMRES" begin
+    model = Model(NewtonJuMP.Optimizer)                 # atan from 2 overshoots until its slope is 0: GMRES meets a singular Jacobian
+    @variable(model, x, start = 2.0)
+    @constraint(model, atan(x) == 0)
+    optimize!(model)
+    @test termination_status(model) == MOI.NUMERICAL_ERROR
+end
