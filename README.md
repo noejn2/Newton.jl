@@ -1,4 +1,4 @@
-# Newton.jl
+# NewtonJuMP.jl
 
 Newton solver for square JuMP models (as many equations as free variables, no objective,
 no inequalities).
@@ -10,7 +10,7 @@ sparse LU and preconditioned GMRES for the Newton steps.
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/noejn2/Newton.jl")
+Pkg.add(url="https://github.com/noejn2/NewtonJuMP.jl")
 ```
 
 Julia 1.10 or later, JuMP 1.30 or later.
@@ -18,9 +18,9 @@ Julia 1.10 or later, JuMP 1.30 or later.
 ## Use
 
 ```julia
-using JuMP, Newton
+using JuMP, NewtonJuMP
 
-model = Model(Newton.Optimizer)           # or set_optimizer(model, Newton.Optimizer)
+model = Model(NewtonJuMP.Optimizer)           # or set_optimizer(model, NewtonJuMP.Optimizer)
 
 @variable(model, A); fix(A, 100.0)        # a fixed variable is a parameter, not an unknown
 @variable(model, p >= 0, start = 3.0)     # unknowns: give start values (the default is 0)
@@ -173,7 +173,7 @@ julia --project -e 'using Pkg; Pkg.test()'
 ## Maintainers
 
 Noé J Nava and Maros Ivanic. Report bugs and ask questions in the
-[issues](https://github.com/noejn2/Newton.jl/issues).
+[issues](https://github.com/noejn2/NewtonJuMP.jl/issues).
 
 ## License
 

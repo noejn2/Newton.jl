@@ -26,7 +26,7 @@ end
 # --- what JuMP needs from a solver: the model is copied in whole; after that only new values are written in place ---
 const Bound = Union{MOI.EqualTo{Float64},MOI.GreaterThan{Float64},MOI.LessThan{Float64},MOI.Interval{Float64}}
 const Equation = Union{MOI.ScalarAffineFunction{Float64},MOI.ScalarQuadraticFunction{Float64},MOI.ScalarNonlinearFunction}
-MOI.get(::Optimizer, ::MOI.SolverName) = "Newton"
+MOI.get(::Optimizer, ::MOI.SolverName) = "NewtonJuMP"
 MOI.is_empty(o::Optimizer) = MOI.is_empty(o.model)
 MOI.empty!(o::Optimizer) = (o.model = MOIU.UniversalFallback(MOIU.Model{Float64}()); empty!(o.x); o.status = MOI.OPTIMIZE_NOT_CALLED; nothing)
 function MOI.copy_to(o::Optimizer, src::MOI.ModelLike)

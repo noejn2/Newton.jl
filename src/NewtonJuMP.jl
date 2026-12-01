@@ -1,5 +1,5 @@
 # Newton solver for square JuMP models (as many equations as free variables, no objective, no
-# inequalities): a drop-in for Ipopt, Model(Newton.Optimizer) or set_optimizer(model, Newton.Optimizer).
+# inequalities): a drop-in for Ipopt, Model(NewtonJuMP.Optimizer) or set_optimizer(model, NewtonJuMP.Optimizer).
 #
 # Residuals and the sparse Jacobian come from MOI's automatic differentiation.
 # Sparse LU preconditions subsequent GMRES steps until a refresh is needed.
@@ -41,7 +41,7 @@
 #
 # Files: MOI_wrapper.jl (the Optimizer, what JuMP calls, repeat-solve detection), solve.jl (the model
 # read into a system, continuation), iteration.jl (one Newton solve), diagnostics.jl (why a solve failed).
-module Newton
+module NewtonJuMP
 
 using MathOptInterface, SparseArrays, LinearAlgebra, Printf
 using IterativeSolvers: gmres, niters
