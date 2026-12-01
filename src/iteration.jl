@@ -76,7 +76,7 @@ function newton(o, t0, kept, vars, x, U, lo, hi, resid, jac)   # one Newton solv
             z, history = try
                 gmres(J, r; Pl=preconditioner, reltol=1e-10, maxiter=gmres_iteration_limit, log=true)
             catch e                       # a singular Jacobian: take this step with LU, which reports it
-                e isa SingularException || rethrow()
+                e isa Union{SingularException, LinearAlgebra.LAPACKException} || rethrow()   # LAPACKException on Julia 1.10
                 fill(NaN, length(r)), nothing
             end
             gmres_iterations = history === nothing ? nothing : niters(history)
