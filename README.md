@@ -10,7 +10,7 @@ sparse LU and preconditioned GMRES for the Newton steps.
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/noejn2/NewtonJuMP.jl")
+Pkg.add("NewtonJuMP")
 ```
 
 Julia 1.10 or later, JuMP 1.30 or later.
@@ -69,7 +69,7 @@ integer: anything else is an `ArgumentError` at `optimize!`.
 | `LOCALLY_INFEASIBLE` | Converged, outside the bounds.                            |
 | `ITERATION_LIMIT`    | `max_iter` reached.                                     |
 | `TIME_LIMIT`         | `max_wall_time` reached.                                |
-| `SLOW_PROGRESS`      | No step length passes the monotonicity test.              |
+| `SLOW_PROGRESS`      | No shortened step where the equations can be evaluated.   |
 | `NUMERICAL_ERROR`    | Singular Jacobian, or equations that cannot be evaluated. |
 | `INVALID_MODEL`      | Not square.                                               |
 
@@ -83,10 +83,13 @@ the seconds. There are no duals.
 The solve converges when `max|residual| < 1e-7`, or when the scaled step is under `1e-10` with the
 residual under `1e-5` (the residual is then at its floating-point floor).
 
-An uncapped step is taken in full. For a bound-capped step, backtracking checks whether the next Newton correction, computed with the same factorization,
-is shorter than this one (Deuflhard's natural monotonicity test). The residual norm is not used:
-it is a poor guide when the equations span 1e-6 to 1e6 in scale. An equation that cannot be
-evaluated, such as `log` of a negative number, halves the step.
+A step that no lower bound caps is taken in full. When a variable would lose more than 90% of its
+distance to its lower bound, its own step is shortened to keep 10%, and the steps of the other
+variables are cut to at most 5 times the shortest one. If the equations cannot be evaluated at
+the capped step, such as `log` of a negative number, the step is shortened by a factor of 1.1
+until they can. A full step that lands where they cannot be evaluated ends in `NUMERICAL_ERROR`.
+The residual norm is not used to accept a step: it is a poor guide when the equations span 1e-6
+to 1e6 in scale.
 
 ## Solving the same model again
 
@@ -96,10 +99,11 @@ solve, the solver keeps the derivative evaluator, the Jacobian pattern and the s
 of the LU, so the next solve starts without set-up. Any other change to the model sets them up
 again.
 
-Within a solve, GMRES reuses the LU-based preconditioner across accepted steps.
-GMRES uses a relative tolerance of 1e-10 and a limit of 250 inner iterations. Reaching that limit triggers fresh LU on the next Newton step. The solver
-refactors with cached symbolic analysis when GMRES returns a non-finite direction or its
-step fails the line search. The iteration log reports elapsed time and the method used.
+Within a solve, the first step uses LU. Later steps use GMRES, preconditioned by that LU with a
+Broyden update after each step. GMRES uses a relative tolerance of 1e-10 and a limit of 500 inner
+iterations; reaching the limit makes the next step a fresh LU. A step is also redone with a fresh
+LU, which reuses the symbolic analysis, when GMRES returns a direction that is not finite or no
+shortened step can be evaluated. The iteration log reports the time and the method of each step.
 
 ## Continuation
 
