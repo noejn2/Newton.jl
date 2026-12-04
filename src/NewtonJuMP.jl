@@ -2,14 +2,18 @@
 # inequalities): a drop-in for Ipopt, Model(NewtonJuMP.Optimizer) or set_optimizer(model, NewtonJuMP.Optimizer).
 #
 # Residuals and the sparse Jacobian come from MOI's automatic differentiation.
-# Sparse LU preconditions subsequent GMRES steps until a refresh is needed.
+# The first step of a solve uses sparse LU; later steps use GMRES (reltol 1e-10, 500 inner
+# iterations), preconditioned by that LU with a Broyden update after each step. Reaching the
+# GMRES limit makes the next step a fresh LU; a step is redone with a fresh LU when GMRES gives a
+# direction that is not finite or no shortened step can be evaluated.
 #
-# A step of length α is kept when the next Newton correction, computed with the same
-# factorization, is shorter than this one (Deuflhard's natural monotonicity test; the residual
-# norm is a poor guide when the equations span 1e-6 to 1e6 in scale).
-# Fixed variables are parameters. Bounds are not part of the system: a variable keeps at least
-# 10% of its distance to its lower bound in one step, and a solution outside the bounds is
-# reported as LOCALLY_INFEASIBLE.
+# A step that no lower bound caps is taken in full. A variable keeps at least 10% of its distance
+# to its lower bound in one step, and the other variables' steps are cut to at most 5 times the
+# shortest one. A capped step is shortened by 1.1 until the equations can be evaluated. The
+# residual norm is not used to accept a step: it is a poor guide when the equations span 1e-6 to
+# 1e6 in scale.
+# Fixed variables are parameters. Bounds are not part of the system: a solution outside the
+# bounds is reported as LOCALLY_INFEASIBLE.
 #
 # A repeat solve has the variables, the equations and the fixed and bounded variables of the last
 # one: only the values of the fixed variables and of the bounds, and the start values, are new. It
