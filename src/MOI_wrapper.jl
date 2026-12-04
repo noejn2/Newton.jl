@@ -77,7 +77,7 @@ same((f, s)::Tuple, (g, t)::Tuple) = s == t && same(f, g)
 same(f, g) = isequal(f, g)
 MOI.supports_constraint(::Optimizer, ::Type{MOI.VariableIndex}, ::Type{<:Bound}) = true
 MOI.supports_constraint(::Optimizer, ::Type{<:Equation}, ::Type{MOI.EqualTo{Float64}}) = true
-MOI.supports(::Optimizer, ::Union{MOI.ObjectiveSense,MOI.Silent,MOI.RawOptimizerAttribute}) = true
+MOI.supports(::Optimizer, ::Union{MOI.ObjectiveSense,MOI.Silent,MOI.TimeLimitSec,MOI.RawOptimizerAttribute}) = true
 MOI.supports(::Optimizer, ::MOI.VariablePrimalStart, ::Type{MOI.VariableIndex}) = true
 MOI.set(o::Optimizer, a::MOI.RawOptimizerAttribute, v) = (o.options[a.name] = v; nothing)
 # A new value of a fixed variable or of a bound, or a new start value, is written into the model in place: JuMP then keeps
@@ -89,6 +89,9 @@ MOI.set(o::Optimizer, a::MOI.VariablePrimalStart, v::MOI.VariableIndex, x::Union
 MOI.get(o::Optimizer, a::MOI.RawOptimizerAttribute) = o.options[a.name]
 MOI.set(o::Optimizer, ::MOI.Silent, v) = (o.options["silent"] = v; nothing)
 MOI.get(o::Optimizer, ::MOI.Silent) = get(o.options, "silent", false)
+# set_time_limit_sec is the option "max_wall_time"; nothing removes the limit.
+MOI.set(o::Optimizer, ::MOI.TimeLimitSec, v::Union{Nothing,Real}) = (v === nothing ? delete!(o.options, "max_wall_time") : (o.options["max_wall_time"] = Float64(v)); nothing)
+MOI.get(o::Optimizer, ::MOI.TimeLimitSec) = get(o.options, "max_wall_time", nothing)
 MOI.get(o::Optimizer, ::MOI.TerminationStatus) = o.status
 MOI.get(o::Optimizer, ::MOI.RawStatusString) = o.raw
 MOI.get(o::Optimizer, ::MOI.ResultCount) = isempty(o.x) ? 0 : 1

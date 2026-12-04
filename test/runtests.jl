@@ -172,3 +172,11 @@ end
     optimize!(model)
     @test termination_status(model) == MOI.NUMERICAL_ERROR
 end
+
+@testset "Time limit" begin
+    model = Model(NewtonJuMP.Optimizer)
+    set_time_limit_sec(model, 5)
+    @test time_limit_sec(model) == 5.0 && get_attribute(model, "max_wall_time") == 5.0
+    set_time_limit_sec(model, nothing)
+    @test time_limit_sec(model) === nothing
+end

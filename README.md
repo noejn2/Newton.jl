@@ -54,7 +54,7 @@ optimize!(model)                          # p = 1.2^(1/2)
 | Option                   | Default | Meaning                                                                                       |
 | ------------------------ | ------- | --------------------------------------------------------------------------------------------- |
 | `"max_iter"`           | 60      | Maximum iterations of one Newton solve. |
-| `"max_wall_time"`      | none    | Seconds, for the whole `optimize!` call.                                                    |
+| `"max_wall_time"`      | none    | Seconds, for the whole `optimize!` call. `set_time_limit_sec(model, s)` sets it too.        |
 | `"continuation_steps"` | 1       | Number of steps in which a shock is applied (see Continuation).                               |
 
 Set them with `set_attribute(model, "max_iter", 25)`. `set_silent(model)` turns the log off.
