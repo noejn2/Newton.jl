@@ -6,6 +6,11 @@ no inequalities).
 Residuals and the sparse Jacobian come from automatic differentiation. The solver uses
 sparse LU and preconditioned GMRES for the Newton steps.
 
+## Affiliation
+
+This is a third-party package, maintained by Noé J Nava and Maros Ivanic. It is not a project
+of the JuMP developers.
+
 ## Install
 
 ```julia
